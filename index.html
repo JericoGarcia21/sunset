@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Between Tides</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#171728;color:#fff9eb;font-family:system-ui,sans-serif}
+canvas[hidden],.landscape-photo[hidden]{display:none!important}
+canvas{position:fixed;inset:0;width:100%;height:100%;z-index:1;mix-blend-mode:soft-light;opacity:.23;pointer-events:none}
+main{position:relative;min-height:100svh;display:flex;flex-direction:column;justify-content:flex-end;padding:clamp(24px,6vw,80px);pointer-events:none}
+.controls{pointer-events:auto;width:min(100%,470px);padding:18px 22px;border:1px solid #ffffff38;border-radius:20px;background:#171626c9;backdrop-filter:blur(15px)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.modes{display:flex;gap:4px}
+button{font:inherit;color:inherit;border:1px solid transparent;background:transparent;padding:8px 12px;border-radius:999px;cursor:pointer}
+button[aria-pressed=true]{background:#ffddb9;color:#281b26}
+button:hover{border-color:#ffffff80}
+button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:4px}
+input{width:100%;margin:16px 0 8px;accent-color:#ffbb86;cursor:pointer}
+.views{display:flex;gap:4px;margin-bottom:10px}
+.views button{padding:6px 10px;font-size:13px}
+.labels{font-size:12px;color:#f5dfd2}
+main{z-index:3}
+.landscape-photo,.lighting{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+.landscape-photo{object-fit:cover;object-position:center;filter:brightness(var(--exposure,.83)) saturate(var(--saturation,.89)) hue-rotate(var(--photo-hue,0deg))}
+.lighting{z-index:2;overflow:hidden;background:linear-gradient(180deg,var(--sky-shade,#14203b30),transparent 52%,#1014212c)}
+.solar-sky{position:absolute;inset:0;clip-path:inset(0 0 calc(100% - var(--horizon,61%)) 0)}
+.sun{position:absolute;left:var(--sun-x,62%);top:var(--sun-y,49%);width:clamp(30px,5vmin,56px);aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);background:#fff2cf;box-shadow:0 0 9px 2px #ffd39a,0 0 38px 13px #ff92566b,0 0 110px 38px #ff7a332c}
+
+.dusk-color,.sun-glow,.water-glint{position:absolute;pointer-events:none}
+.dusk-color{inset:0;opacity:var(--dusk-color,0);mix-blend-mode:screen;background:linear-gradient(180deg,#157baa34 0%,#4d24845c 25%,#971d694f 43%,#ed43183b var(--horizon,61%),transparent calc(var(--horizon,61%) + 5%))}
+.sun-glow{left:var(--sun-x,34%);top:var(--horizon,61%);width:min(90vw,1050px);height:28vh;transform:translate(-50%,-55%);opacity:var(--horizon-glow,0);background:radial-gradient(ellipse at center,#ffc34f82 0%,#ed542564 23%,#bd2d631c 53%,transparent 72%);filter:blur(7px)}
+.water-glint{display:none;left:var(--sun-x,34%);top:var(--horizon,61%);bottom:0;width:min(55vw,520px);transform:translateX(-50%);opacity:var(--glint,0);mix-blend-mode:screen;mask-image:radial-gradient(ellipse 48% 90% at 50% 4%,#000 0%,transparent 88%);background:repeating-linear-gradient(176deg,transparent 0 6px,#f04b3329 7px,#ffaa5366 8px,transparent 10px 17px),radial-gradient(ellipse 28% 77% at 50% 0%,#ffd471b8,#f0553929 48%,transparent 80%);background-size:106% 115%,100% 100%;background-position:center var(--ripple-offset,0px),center}
+.lighting[data-ocean=true] .water-glint{display:block}
+
+.motion-layer{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;pointer-events:none;filter:brightness(var(--exposure,.83)) saturate(var(--saturation,.89)) hue-rotate(var(--photo-hue,0deg))}
+.motion-layer[hidden]{display:none}
+.cloud-motion{opacity:.64;mask-image:linear-gradient(transparent 2%,#000 14%,#000 31%,transparent 49%);animation:cloud-drift 31s ease-in-out infinite alternate}
+.water-motion{opacity:.63;mask-image:linear-gradient(transparent 59%,#000 80%);animation:ocean-swell 7s ease-in-out infinite}
+.forest-motion{opacity:.72;transform-origin:50% 100%;mask-image:radial-gradient(ellipse 65% 33% at 24% 94%,#000 52%,transparent 100%);animation:canopy-sway 5.8s ease-in-out infinite}
+@keyframes cloud-drift{from{transform:translateX(-1.2%) scale(1.035)}to{transform:translateX(1.2%) scale(1.035)}}
+@keyframes ocean-swell{0%,100%{transform:translateY(0) scale(1.014)}50%{transform:translateY(.42%) scale(1.025,1.019)}}
+@keyframes canopy-sway{0%,100%{transform:skewX(-.48deg) scale(1.012)}50%{transform:skewX(.48deg) scale(1.012)}}
+#birds{z-index:2;mix-blend-mode:normal;opacity:1}
+@media(prefers-reduced-motion:reduce){.motion-layer{animation:none}}
+
+html[data-sunrise=true] .dusk-color{background:linear-gradient(180deg,#377bac7a,#659cbf45 36%,#f2d37455 var(--horizon,61%),transparent calc(var(--horizon,61%) + 7%))}
+html[data-sunrise=true] .sun-glow{background:radial-gradient(ellipse at center,#fff0b48a 0%,#ffd28357 28%,#8fb9d020 56%,transparent 73%)}
+html[data-sunrise=true] .sun{background:#fff8dc;box-shadow:0 0 10px 2px #fff2ca,0 0 37px 13px #f9d99762,0 0 105px 36px #f8d18c29}
+html[data-sunrise=true] .water-glint{filter:hue-rotate(17deg) saturate(.68)}
+.loop-fade{position:fixed;inset:0;z-index:2;background:#080d19;opacity:var(--loop-fade,0);pointer-events:none}
+.controls{box-shadow:0 12px 45px #0c101f38}
+@media(max-width:540px){main{padding:16px 16px max(16px,env(safe-area-inset-bottom))}.controls{padding:13px 15px;border-radius:16px}.views{margin-bottom:5px}input{margin:12px 0 6px}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}
+</script>
+<img class="landscape-photo" src="assets/ocean.jpg" alt="" fetchpriority="high">
+<img class="landscape-photo" src="assets/forest.jpg" alt="" hidden>
+<img class="landscape-photo" src="assets/mountains.jpg" alt="" hidden>
+<img class="motion-layer cloud-motion" src="assets/ocean.jpg" alt="">
+<img class="motion-layer water-motion" src="assets/ocean.jpg" alt="">
+<img class="motion-layer forest-motion" src="assets/forest.jpg" alt="" hidden>
+<div class="lighting data-ocean="true" aria-hidden="true"><span class="dusk-color"></span><span class="sun-glow"></span><span class="water-glint"></span><span class="solar-sky"><span class="sun"></span></span></div>
+<canvas aria-hidden="true"></canvas>
+<canvas id="birds" aria-hidden="true"></canvas>
+<div class="loop-fade" aria-hidden="true"></div>
+<main>
+<section class="controls" aria-label="Scene controls">
+<div class="views" role="group" aria-label="Landscape">
+<button type="button" data-view="0" aria-pressed="true">Ocean</button>
+<button type="button" data-view="1" aria-pressed="false">Forest</button>
+<button type="button" data-view="2" aria-pressed="false">Mountains</button>
+</div>
+<div class="row"><div class="modes" role="group" aria-label="Time of day"><button id="sunrise" aria-pressed="false">Sunrise</button><button id="sunset" aria-pressed="true">Sunset</button></div></div>
+<input id="timeline" type="range" min="0" max="1000" value="555" aria-label="Sunset progress">
+<div class="row labels"><span id="start">Golden hour</span><span id="end">Nightfall</span></div>
+</section>
+</main>
+<script>
+const canvas = document.querySelector('canvas');
+const gl = canvas.getContext('webgl', {alpha:false});
+const timeline = document.querySelector('#timeline');
+const modes = [...document.querySelectorAll('.modes button')];
+let sunrise = false;
+let renderOcean;
+let oceanCanvas;
+let landscape = 0;
+const views = [...document.querySelectorAll('.views button')];
+const photos = [...document.querySelectorAll('.landscape-photo')];
+const sceneStyle = document.documentElement.style;
+const root = document.documentElement;
+const lighting = document.querySelector('.lighting');
+const cloudLayer = document.querySelector('.cloud-motion');
+const waterLayer = document.querySelector('.water-motion');
+const forestLayer = document.querySelector('.forest-motion');
+const birdCanvas = document.querySelector('#birds');
+const birdContext = birdCanvas.getContext('2d');
+const flock = [
+  {x:0, y:0, size:1, wing:.1},
+  {x:-18, y:7, size:.85, wing:.37},
+  {x:-30, y:-6, size:.72, wing:.64},
+  {x:-43, y:13, size:.82, wing:.22},
+  {x:-57, y:2, size:.68, wing:.85},
+  {x:-68, y:17, size:.64, wing:.47}
+];
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let resumeAt = 0;
+let restartAt = 0;
+let fadeInUntil = 0;
+let lastTimelineValue = "";
+let progress = 0.555;
+let motion = 0;
+let previous = performance.now();
+
+function compile(type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source);
+  gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+  return shader;
+}
+
+let uniforms;
+if (gl) {
+  try {
+    const program = gl.createProgram();
+    gl.attachShader(program, compile(gl.VERTEX_SHADER, 'attribute vec2 point; void main(){gl_Position=vec4(point,0.,1.);}'));
+    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, `
+precision mediump float;
+uniform vec2 size;
+uniform float time, daylight, morning;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*4375.31);}
+float noise(vec2 p){
+  vec2 i=floor(p), f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+}
+float layers(vec2 p){
+  return noise(p)*.54+noise(p*2.03)*.25+noise(p*4.11)*.13+noise(p*8.07)*.055+noise(p*16.1)*.025;
+}
+void main(){
+  vec2 uv=gl_FragCoord.xy/size;
+  float aspect=size.x/size.y;
+  float x=(uv.x-.62)*aspect;
+  float y=uv.y-.46;
+  float sx=mix(.04,-.025,morning)+(1.-daylight)*.065;
+  float sy=mix(-.105,.23,daylight);
+  float sun=length(vec2(x-sx,y-sy));
+  float light=smoothstep(.03,.84,daylight);
+  vec3 warm=mix(vec3(1.,.39,.15),vec3(1.,.59,.38),morning);
+  vec3 high=mix(vec3(.045,.047,.13),vec3(.25,.34,.56),light);
+  vec3 low=mix(vec3(.19,.115,.24),vec3(.91,.50,.35),light);
+  float glow=exp(-sun*4.5)*smoothstep(.0,.30,daylight);
+  vec3 color=mix(low,high,smoothstep(0.,.52,y));
+  if(y>=0.){
+    color+=warm*(glow*.48+exp(-y*16.)*light*.14);
+    vec2 cloud=vec2(x*5.8+time*.016,y*15.5);
+    float field=layers(cloud+vec2(3.1,4.4));
+    float cover=smoothstep(.44,.69,field)*smoothstep(.012,.075,y);
+    float edge=smoothstep(.39,.52,field)*(1.-smoothstep(.51,.66,field));
+    vec3 shade=mix(vec3(.08,.067,.15),vec3(.34,.24,.32),light);
+    color=mix(color,shade,cover*.83);
+    color+=warm*edge*glow*.45;
+    float disk=1.-smoothstep(.029,.032,sun);
+    color=mix(color,vec3(1.,.91,.66),disk*(1.-cover*.56));
+  }else{
+    float depth=-y;
+    float perspective=1./(depth+.035);
+    vec2 water=vec2(x*perspective*3.,perspective*1.6+time*.45);
+    float ripple=layers(water);
+    float crest=smoothstep(.37,.73,ripple);
+    float stretch=.026+depth*.21;
+    float trail=exp(-abs(x-sx+(ripple-.5)*depth*.54)/stretch);
+    float reflection=smoothstep(.12,.49,daylight);
+    color=mix(vec3(.047,.052,.11),low*.58,exp(-depth*4.8));
+    color*=.64+crest*.64;
+    color+=warm*reflection*trail*(.15+pow(crest,2.7)*.95)*exp(-depth*1.7);
+    color+=warm*light*.12*exp(-depth*75.);
+  }
+  color*=1.-.24*length((uv-.5)*vec2(1.,.67));
+  color+=(hash(gl_FragCoord.xy)-.5)*.025;
+  gl_FragColor=vec4(color,1.);
+}
+`));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+    gl.useProgram(program);
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW);
+    const point = gl.getAttribLocation(program, 'point');
+    gl.enableVertexAttribArray(point);
+    gl.vertexAttribPointer(point, 2, gl.FLOAT, false, 0, 0);
+    uniforms = Object.fromEntries(['size','time','daylight','morning'].map(name => [name, gl.getUniformLocation(program, name)]));
+  } catch (error) {
+    canvas.style.display = 'none';
+    console.error(error);
+  }
+}
+
+const constellations = [
+  [[.10,.18],[.133,.205],[.166,.196],[.193,.222],[.237,.218],[.242,.264],[.204,.279],[.193,.222]],
+  [[.36,.24],[.391,.194],[.417,.227],[.447,.184],[.479,.211]],
+  [[.61,.268],[.646,.233],[.665,.276],[.641,.332],[.61,.268],[.623,.284],[.634,.29],[.646,.297],[.665,.276]]
+];
+const stars = Array.from({length: 155}, (_, index) => {
+  const random = offset => {
+    const value = Math.sin(index * 127.1 + offset * 311.7) * 43758.5453;
+    return value - Math.floor(value);
+  };
+  return {
+    x: random(1), y: .025 + random(2) * .43, size: .42 + random(3) ** 3 * 1.15,
+    phase: random(4) * Math.PI * 2, rate: .8 + random(5) * 1.6
+  };
+});
+const craters = [
+  [-.29,-.25,.25,.21], [.29,-.18,.31,.21], [-.24,.22,.34,.24],
+  [.17,.30,.20,.16], [.06,-.47,.13,.094], [.49,.13,.10,.08],
+  [-.46,.48,.10,.11], [.03,.05,.15,.10], [-.13,.55,.09,.07]
+];
+
+function drawNightSky(width, height, daylight) {
+  const sky = birdContext;
+  const night = Math.max(0, Math.min(1, (.20 - daylight) / .16));
+  if (night === 0) return;
+  sky.save();
+  sky.fillStyle = '#e8f1ff';
+  for (const star of stars) {
+    const twinkle = .64 + .36 * Math.sin(motion * star.rate + star.phase);
+    sky.globalAlpha = night * twinkle;
+    sky.beginPath();
+    sky.arc(star.x * width, star.y * height, star.size, 0, 2 * Math.PI);
+    sky.fill();
+  }
+
+  sky.strokeStyle = '#bdcef6';
+  sky.lineWidth = .8;
+  for (const points of constellations) {
+    sky.globalAlpha = night * .30;
+    sky.beginPath();
+    points.forEach(([x, y], index) => {
+      if (index === 0) sky.moveTo(x * width, y * height);
+      else sky.lineTo(x * width, y * height);
+    });
+    sky.stroke();
+    sky.globalAlpha = night * .93;
+    for (const [x, y] of points) {
+      sky.beginPath();
+      sky.arc(x * width, y * height, 1.6, 0, 2 * Math.PI);
+      sky.fill();
+    }
+  }
+
+  const x = width * .80;
+  const y = height * .21;
+  const radius = Math.min(52, Math.max(22, Math.min(width, height) * .073));
+  const halo = sky.createRadialGradient(x, y, radius * .6, x, y, radius * 3.2);
+  halo.addColorStop(0, 'rgba(231,239,255,.46)');
+  halo.addColorStop(.38, 'rgba(175,199,250,.14)');
+  halo.addColorStop(1, 'rgba(155,181,241,0)');
+  sky.globalAlpha = night;
+  sky.fillStyle = halo;
+  sky.fillRect(x - radius * 3.2, y - radius * 3.2, radius * 6.4, radius * 6.4);
+
+  const moon = sky.createRadialGradient(x - radius * .23, y - radius * .26, 0, x, y, radius);
+  moon.addColorStop(0, '#fffdf2');
+  moon.addColorStop(.78, '#ebedf0');
+  moon.addColorStop(1, '#b8cadc');
+  sky.fillStyle = moon;
+  sky.beginPath();
+  sky.arc(x, y, radius, 0, 2 * Math.PI);
+  sky.fill();
+  sky.clip();
+  for (const [cx, cy, rx, ry] of craters) {
+    const centerX = x + cx * radius;
+    const centerY = y + cy * radius;
+    const shading = sky.createRadialGradient(centerX, centerY, 0, centerX, centerY, rx * radius);
+    shading.addColorStop(0, 'rgba(107,123,143,.49)');
+    shading.addColorStop(.57, 'rgba(131,142,158,.29)');
+    shading.addColorStop(1, 'rgba(131,142,158,0)');
+    sky.fillStyle = shading;
+    sky.beginPath();
+    sky.ellipse(centerX, centerY, rx * radius, ry * radius, -.4, 0, 2 * Math.PI);
+    sky.fill();
+  }
+  sky.restore();
+}
+
+function drawBirds(daylight) {
+  if (!birdContext) return;
+  const width = innerWidth;
+  const height = innerHeight;
+  const ratio = Math.min(devicePixelRatio, 1.5);
+  const pixelWidth = Math.round(width * ratio);
+  const pixelHeight = Math.round(height * ratio);
+  if (birdCanvas.width !== pixelWidth || birdCanvas.height !== pixelHeight) {
+    birdCanvas.width = pixelWidth;
+    birdCanvas.height = pixelHeight;
+    birdContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+  }
+  birdContext.clearRect(0, 0, width, height);
+  drawNightSky(width, height, daylight);
+  if (reducedMotion.matches || daylight < .13) return;
+
+  const birdScale = Math.max(.7, Math.min(1.35, width / 950));
+  const travel = (motion + 6 + landscape * 2) % 26 / 22;
+  const leadX = -80 * birdScale + (width + 185 * birdScale) * travel;
+  const leadY = height * (.32 - .065 * travel + .014 * Math.sin(travel * 7));
+  birdContext.fillStyle = 'rgba(22, 20, 30, .86)';
+  birdContext.globalAlpha = Math.min(1, (daylight - .13) / .19);
+  for (const bird of flock) {
+    const scale = birdScale * bird.size;
+    const x = leadX + bird.x * birdScale;
+    const y = leadY + bird.y * birdScale + 2 * Math.sin(motion * 1.5 + bird.wing * 8);
+    const glide = Math.sin(motion * 1.3 + bird.wing * 8) > .17;
+    const wing = (glide ? .18 : Math.sin(motion * 14 + bird.wing * 6.28)) * 3.6;
+    birdContext.beginPath();
+    birdContext.moveTo(x - 6 * scale, y - wing * scale);
+    birdContext.quadraticCurveTo(x - 3 * scale, y - (wing * .54 + 1.2) * scale, x, y);
+    birdContext.quadraticCurveTo(x + 3 * scale, y - (wing * .82 + 1.4) * scale, x + 7 * scale, y - (wing + .9) * scale);
+    birdContext.quadraticCurveTo(x + 3 * scale, y + .45 * scale, x + .8 * scale, y + 1.5 * scale);
+    birdContext.quadraticCurveTo(x - 2 * scale, y + .9 * scale, x - 6 * scale, y - wing * scale);
+    birdContext.fill();
+  }
+}
+
+function sceneGeometry() {
+  const photo = photos[landscape];
+  const photoWidth = photo.naturalWidth || 1536;
+  const photoHeight = photo.naturalHeight || 1024;
+  const scale = Math.max(innerWidth / photoWidth, innerHeight / photoHeight);
+  const width = photoWidth * scale;
+  const height = photoHeight * scale;
+  const photoHorizon = [.61, .56, .65][landscape];
+  const photoSun = [.34, .33, .48][landscape];
+  const horizon = 50 + (photoHorizon - .5) * height / innerHeight * 100;
+  const sunCenter = 50 + (photoSun - .5) * width / innerWidth * 100;
+  return {horizon, sunCenter: Math.max(22, Math.min(78, sunCenter))};
+}
+
+function render() {
+  const daylight = sunrise ? progress : 1 - progress;
+  drawBirds(daylight);
+  const phase = daylight < .2 ? (sunrise ? 'Before dawn' : 'Nightfall') :
+    daylight < .39 ? (sunrise ? 'First light' : 'Twilight') :
+    daylight < .82 ? 'Golden hour' : (sunrise ? 'Morning light' : 'Late afternoon');
+  const formattedProgress = phase + ', ' + Math.round(progress * 100) + '%';
+  if (lastTimelineValue !== formattedProgress) {
+    timeline.setAttribute('aria-valuetext', formattedProgress);
+    lastTimelineValue = formattedProgress;
+  }
+  const sunAltitude = (daylight - .31) * 34;
+  const {horizon, sunCenter} = sceneGeometry();
+  const visibility = Math.max(0, Math.min(1, (sunAltitude + 1.8) / 3.6));
+  const goldenGlow = Math.max(0, 1 - Math.abs(daylight - .39) / .36);
+  sceneStyle.setProperty('--horizon', horizon + '%');
+  sceneStyle.setProperty('--horizon-glow', (goldenGlow * (sunrise ? .76 : 1)).toFixed(3));
+  sceneStyle.setProperty('--dusk-color', (sunrise ? .29 + daylight * .38 : goldenGlow * .88).toFixed(3));
+  sceneStyle.setProperty('--glint', (goldenGlow * visibility * .78).toFixed(3));
+  sceneStyle.setProperty('--ripple-offset', (motion * 9 % 170).toFixed(2) + 'px');
+  sceneStyle.setProperty('--sun-x', (sunCenter + (sunrise ? -1 : 1) * (1 - daylight) * 5) + '%');
+  sceneStyle.setProperty('--sun-y', (horizon - sunAltitude) + '%');
+  sceneStyle.setProperty('--exposure', (0.24 + Math.pow(daylight, .61) * (sunrise ? .91 : .76)).toFixed(3));
+  sceneStyle.setProperty('--saturation', (sunrise ? .72 + daylight * .21 : .72 + daylight * .29 + goldenGlow * .32).toFixed(3));
+  sceneStyle.setProperty('--photo-hue', sunrise ? (14 + daylight * 9) + 'deg' : '0deg');
+  sceneStyle.setProperty('--sky-shade', 'rgba(30,42,75,' + ((1 - daylight) * .38).toFixed(3) + ')');
+  const useOcean = landscape === 0 && Boolean(renderOcean);
+  if (oceanCanvas) oceanCanvas.hidden = !useOcean;
+  canvas.hidden = landscape !== 0 || useOcean || !uniforms;
+  if (useOcean) {
+    renderOcean(daylight, sunrise, motion);
+    return;
+  }
+  if (canvas.hidden) return;
+  const scale = Math.min(devicePixelRatio, 1.4, 1450 / innerWidth);
+  const width = Math.max(1, Math.round(innerWidth * scale));
+  const height = Math.max(1, Math.round(innerHeight * scale));
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+    gl.viewport(0, 0, width, height);
+  }
+  gl.uniform2f(uniforms.size, width, height);
+  gl.uniform1f(uniforms.time, motion % 1200);
+  gl.uniform1f(uniforms.daylight, daylight);
+  gl.uniform1f(uniforms.morning, Number(sunrise));
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+function frame(now) {
+  const delta = Math.min((now - previous) / 1000, .05);
+  previous = now;
+  if (!reducedMotion.matches) motion += delta;
+  if (!reducedMotion.matches && now >= resumeAt && now >= restartAt) {
+    if (progress === 1) {
+      if (restartAt) fadeInUntil = now + 1100;
+      restartAt = 0;
+      progress = 0;
+    }
+    progress = Math.min(1, progress + delta / 100);
+    timeline.value = Math.round(progress * 1000);
+    if (progress === 1) restartAt = now + (sunrise ? 5000 : 14000);
+  }
+  if (!reducedMotion.matches) {
+    const fadeOut = restartAt ? Math.max(0, 1 - (restartAt - now) / 900) : 0;
+    const fadeIn = Math.max(0, (fadeInUntil - now) / 1100);
+    sceneStyle.setProperty('--loop-fade', Math.min(1, Math.max(fadeOut, fadeIn)).toFixed(3));
+    render();
+  }
+  requestAnimationFrame(frame);
+}
+
+views.forEach(button => button.addEventListener('click', () => {
+  landscape = Number(button.dataset.view);
+  lighting.dataset.ocean = String(landscape === 0);
+  cloudLayer.src = photos[landscape].src;
+  waterLayer.hidden = landscape !== 0;
+  forestLayer.hidden = landscape !== 1;
+  photos.forEach((photo, index) => { photo.hidden = index !== landscape; });
+  views.forEach(view => view.setAttribute('aria-pressed', String(view === button)));
+  render();
+}));
+
+modes.forEach(button => button.addEventListener('click', () => {
+  if (button.getAttribute('aria-pressed') === 'true') return;
+  sunrise = button.id === 'sunrise';
+  root.dataset.sunrise = String(sunrise);
+  const title = sunrise ? 'Sunrise' : 'Sunset';
+  modes.forEach(mode => mode.setAttribute('aria-pressed', String(mode === button)));
+  document.querySelector('#start').textContent = sunrise ? 'Before dawn' : 'Golden hour';
+  document.querySelector('#end').textContent = sunrise ? 'Morning light' : 'Nightfall';
+  timeline.setAttribute('aria-label', title + ' progress');
+  progress = sunrise ? .38 : .555;
+  timeline.value = Math.round(progress * 1000);
+  resumeAt = restartAt = fadeInUntil = 0;
+  sceneStyle.setProperty('--loop-fade', '0');
+  render();
+}));
+timeline.addEventListener('input', () => {
+  progress = Number(timeline.value) / 1000;
+  resumeAt = performance.now() + 3000;
+  restartAt = fadeInUntil = 0;
+  sceneStyle.setProperty('--loop-fade', '0');
+  render();
+});
+addEventListener('resize', render);
+reducedMotion.addEventListener('change', () => {
+  fadeInUntil = 0;
+  sceneStyle.setProperty('--loop-fade', '0');
+  render();
+});
+photos.forEach(photo => photo.addEventListener('load', render));
+render();
+requestAnimationFrame(frame);
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { Water } from 'three/addons/objects/Water.js';
+
+try {
+  const textureSize = 256;
+  const pixels = new Uint8Array(textureSize * textureSize * 4);
+  for (let row = 0; row < textureSize; row++) {
+    for (let column = 0; column < textureSize; column++) {
+      const x = column / textureSize * 2 * Math.PI;
+      const y = row / textureSize * 2 * Math.PI;
+      const longWave = Math.cos(3 * x + 5 * y);
+      const crossWave = Math.cos(11 * x - 7 * y);
+      const ripple = Math.cos(17 * x + 23 * y);
+      const nx = 0.19 * longWave + 0.12 * crossWave + 0.09 * ripple;
+      const ny = 0.32 * longWave - 0.08 * crossWave + 0.12 * ripple;
+      const length = Math.hypot(nx, ny, 1);
+      const offset = (row * textureSize + column) * 4;
+      pixels[offset] = Math.round((nx / length + 1) * 127.5);
+      pixels[offset + 1] = Math.round((ny / length + 1) * 127.5);
+      pixels[offset + 2] = Math.round((1 / length + 1) * 127.5);
+      pixels[offset + 3] = 255;
+    }
+  }
+  const normals = new THREE.DataTexture(pixels, textureSize, textureSize);
+  normals.minFilter = THREE.LinearMipmapLinearFilter;
+  normals.magFilter = THREE.LinearFilter;
+  normals.generateMipmaps = true;
+  normals.needsUpdate = true;
+  normals.wrapS = normals.wrapT = THREE.RepeatWrapping;
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.domElement.setAttribute('aria-hidden', 'true');
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(47, 1, 0.5, 30000);
+  camera.position.set(0, 4, 0);
+  camera.lookAt(0, 8, -100);
+
+  const sky = new Sky();
+  sky.scale.setScalar(16000);
+  sky.material.uniforms.turbidity.value = 7;
+  sky.material.uniforms.mieCoefficient.value = 0.008;
+  sky.material.uniforms.mieDirectionalG.value = 0.84;
+  scene.add(sky);
+  const sunDisc = new THREE.Mesh(
+    new THREE.SphereGeometry(135, 32, 16),
+    new THREE.MeshBasicMaterial({ color: 0xffedb5, toneMapped: false })
+  );
+  scene.add(sunDisc);
+
+  const water = new Water(new THREE.PlaneGeometry(24000, 24000), {
+    textureWidth: 384,
+    textureHeight: 384,
+    waterNormals: normals,
+    waterColor: 0x12324a,
+    distortionScale: 3.1
+  });
+  water.rotation.x = -Math.PI / 2;
+  scene.add(water);
+
+  const sun = new THREE.Vector3();
+  const twilight = new THREE.Color(0x705d9e);
+  const golden = new THREE.Color(0xff8d48);
+  const morning = new THREE.Color(0xffc38f);
+  let width = 0;
+  let height = 0;
+  let ratio = 0;
+
+  function drawOcean(daylight, isSunrise, elapsed) {
+    const nextRatio = Math.min(devicePixelRatio, 1.5, 1500 / innerWidth);
+    if (width !== innerWidth || height !== innerHeight || ratio !== nextRatio) {
+      width = innerWidth;
+      height = innerHeight;
+      ratio = nextRatio;
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(width, height, false);
+    }
+
+    const elevation = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(-6.5, 12, daylight));
+    const azimuth = THREE.MathUtils.lerp(isSunrise ? 0.17 : 0.26, isSunrise ? 0.25 : 0.18, daylight);
+    sun.set(Math.sin(azimuth) * camera.aspect * Math.cos(elevation),
+      Math.sin(elevation), -Math.cos(elevation)).normalize();
+    const light = THREE.MathUtils.smoothstep(daylight, 0.06, 0.64);
+    sky.material.uniforms.sunPosition.value.copy(sun);
+    sunDisc.position.copy(sun).multiplyScalar(10000);
+    sunDisc.visible = sunDisc.position.y > -135;
+    sky.material.uniforms.rayleigh.value = THREE.MathUtils.lerp(0.8, 2.4, light);
+    water.material.uniforms.sunDirection.value.copy(sun);
+    water.material.uniforms.sunColor.value.copy(twilight)
+      .lerp(isSunrise ? morning : golden, light).multiplyScalar(light);
+    water.material.uniforms.time.value = elapsed * 0.45;
+    renderer.toneMappingExposure = THREE.MathUtils.lerp(0.13, 0.69, light);
+    renderer.render(scene, camera);
+  }
+
+  drawOcean(sunrise ? progress : 1 - progress, sunrise, motion);
+  oceanCanvas = renderer.domElement;
+  canvas.after(oceanCanvas);
+  renderOcean = drawOcean;
+  render();
+} catch (error) {
+  console.warn('Three.js ocean unavailable; using the built-in scene.', error);
+}
+</script>
+</html>
